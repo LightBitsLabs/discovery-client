@@ -16,23 +16,61 @@ ifneq ("$(wildcard /.inside-lb-build)","")
 include $(WORKSPACE_TOP)/common/Makefile.env
 endif
 
-DEFAULT_DOCKER_REGISTRY := pulp-registry.lab.lightbitslabs.com
-DOCKER_REGISTRY := $(or $(DOCKER_REGISTRY),$(DEFAULT_DOCKER_REGISTRY))
+# Where the images go.
+# - DOCKER_REGISTRY given by the caller (a release build, or lbdocker:5000):
+#   that registry, pushed with a plain docker push, as before.
+# - Not given (a CI or development build): the prefix of lb-image, which is
+#   <registry>/ci-run-<WORKFLOW_RUN_ID> for a CI run and a path of this
+#   workspace when there is no run id. The main Makefile takes the part after
+#   the host as the organization, so the image is <prefix>/<IMAGE_NAME_ONLY>.
+#   The nightly retention removes the CI images, and lb-image sets the labels
+#   that it reads.
+LB_IMAGE := $(WORKSPACE_TOP)/light-app/pulp/pulp-admin/lb-image
+ifeq ($(strip $(DOCKER_REGISTRY)),)
+DOCKER_REGISTRY := $(shell $(LB_IMAGE) prefix 2>/dev/null)
+PUSH_WITH_LB_IMAGE := true
+endif
 
 BUILD_FLAGS := DOCKER_REGISTRY=$(DOCKER_REGISTRY) \
     LIGHTOS_VERSION=$(LIGHTOS_VERSION)
 
+# The image names of these rules, for the tests: print-IMG, print-TAG,
+# print-FULL_REPO_NAME_WITH_TAG and the other variables of the main Makefile.
+print-%:
+	@$(BUILD_FLAGS) $(MAKE) -s --no-print-directory $@
+
 build-image:
 	$(BUILD_FLAGS) $(MAKE) build-image
 
+# $(call lb_image_push,<IMG or IMG_UBI>): push the image that the main Makefile
+# names, through lb-image. The component is the image path after the prefix.
+define lb_image_push
+	@test -n "$(DOCKER_REGISTRY)" || { echo 'no image prefix: run "source ./env" in the workspace, or give DOCKER_REGISTRY' >&2; exit 1; }
+	img=$$($(BUILD_FLAGS) $(MAKE) -s --no-print-directory print-$(1)) && \
+	ref=$${img#$(DOCKER_REGISTRY)/} && \
+	$(LB_IMAGE) push "$${ref%:*}" "$${ref##*:}"
+endef
+
+ifeq ($(PUSH_WITH_LB_IMAGE),true)
+push-image:
+	$(BUILD_FLAGS) $(MAKE) login-to-pulp-registry
+	$(call lb_image_push,IMG)
+else
 push-image:
 	$(BUILD_FLAGS) $(MAKE) push-image
+endif
 
 build-image-ubi9:
 	$(BUILD_FLAGS) $(MAKE) build-image-ubi9
 
+ifeq ($(PUSH_WITH_LB_IMAGE),true)
+push-image-ubi9:
+	$(BUILD_FLAGS) $(MAKE) login-to-pulp-registry
+	$(call lb_image_push,IMG_UBI)
+else
 push-image-ubi9:
 	$(BUILD_FLAGS) $(MAKE) push-image-ubi9
+endif
 
 discovery-rpms:
 	$(BUILD_FLAGS) $(MAKE) -f Makefile discovery-rpms
