@@ -75,11 +75,18 @@ discovery-client:
     - file://discovery-client.spec
 
   lb-nvme-discovery-client:
+    # Runs on the host and not through dockerize, as the lbv2.yaml components do. The
+    # image is built with docker, and the host has the full environment of the caller
+    # (WORKFLOW_RUN_ID, EXTERNAL_IMAGE_REPO_PREFIX), which sets where the image goes.
+    lbyaml_v2: true
     build:
     - make -f Makefile.lb build-image
     install:
     - make -f Makefile.lb push-image
     deps:
+    - env://WORKFLOW_RUN_ID
+    - env://EXTERNAL_IMAGE_REPO_PREFIX
+    - file://Makefile.lb
     - file://Makefile
     - file://pkg
     - file://model
@@ -96,11 +103,18 @@ discovery-client:
     - env://GIT_TAG
 
   lb-nvme-discovery-client-ubi9:
+    # Runs on the host and not through dockerize, as the lbv2.yaml components do. The
+    # image is built with docker, and the host has the full environment of the caller
+    # (WORKFLOW_RUN_ID, EXTERNAL_IMAGE_REPO_PREFIX), which sets where the image goes.
+    lbyaml_v2: true
     build:
     - make -f Makefile.lb build-image-ubi9
     install:
     - make -f Makefile.lb push-image-ubi9
     deps:
+    - env://WORKFLOW_RUN_ID
+    - env://EXTERNAL_IMAGE_REPO_PREFIX
+    - file://Makefile.lb
     - file://Makefile
     - file://pkg
     - file://model
