@@ -39,20 +39,31 @@ BUILD_FLAGS := DOCKER_REGISTRY=$(DOCKER_REGISTRY) \
 print-%:
 	@$(BUILD_FLAGS) $(MAKE) -s --no-print-directory $@
 
-build-image:
+.DEFAULT_GOAL := build-image
+
+# The names below come from the prefix. With no prefix the main Makefile would
+# print the old fixed path, so stop here and let lb-image say what is wrong.
+.PHONY: verify-image-prefix
+verify-image-prefix:
+	@test -n "$(DOCKER_REGISTRY)" || { $(LB_IMAGE) prefix >/dev/null; \
+		echo 'no image prefix (see the message above): correct the environment ("source ./env" in the workspace), or give DOCKER_REGISTRY' >&2; exit 1; }
+
+print-IMG print-IMG_UBI: verify-image-prefix
+print-FULL_REPO_NAME print-FULL_REPO_NAME_WITH_TAG print-FULL_REPO_NAME_WITH_TAG_UBI: verify-image-prefix
+
+build-image: verify-image-prefix
 	$(BUILD_FLAGS) $(MAKE) build-image
 
 # $(call lb_image_push,<IMG or IMG_UBI>): push the image that the main Makefile
 # names, through lb-image. The component is the image path after the prefix.
 define lb_image_push
-	@test -n "$(DOCKER_REGISTRY)" || { echo 'no image prefix: run "source ./env" in the workspace, or give DOCKER_REGISTRY' >&2; exit 1; }
 	img=$$($(BUILD_FLAGS) $(MAKE) -s --no-print-directory print-$(1)) && \
 	ref=$${img#$(DOCKER_REGISTRY)/} && \
 	$(LB_IMAGE) push "$${ref%:*}" "$${ref##*:}"
 endef
 
 ifeq ($(PUSH_WITH_LB_IMAGE),true)
-push-image:
+push-image: verify-image-prefix
 	$(BUILD_FLAGS) $(MAKE) login-to-pulp-registry
 	$(call lb_image_push,IMG)
 else
@@ -60,11 +71,11 @@ push-image:
 	$(BUILD_FLAGS) $(MAKE) push-image
 endif
 
-build-image-ubi9:
+build-image-ubi9: verify-image-prefix
 	$(BUILD_FLAGS) $(MAKE) build-image-ubi9
 
 ifeq ($(PUSH_WITH_LB_IMAGE),true)
-push-image-ubi9:
+push-image-ubi9: verify-image-prefix
 	$(BUILD_FLAGS) $(MAKE) login-to-pulp-registry
 	$(call lb_image_push,IMG_UBI)
 else
